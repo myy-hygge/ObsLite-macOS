@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Hilmy installs `dist/ObsLite-0.9.6-macos-x86_64.dmg`, launches `/Applications/Obs Lite.app`, grants permissions, and confirms the final acceptance checklist.
+**Next step:** Complete! All 5 phases verified and confirmed by Hilmy on macOS 14 (`x86_64`).
 
 ## Status Legend
 
@@ -67,8 +67,8 @@
 
 ## Phase 5 — Packaging (.app, Info.plist, Ad-Hoc Sign, .dmg) & Final Verification
 
-- [x] Generate macOS `icon1024.png` in `build.rs` and build `AppIcon.icns` via `sips` + `iconutil` — `compiles`
-- [x] Create `scripts/build-macos.sh` (release build, `Obs Lite.app` bundle, `Info.plist` with TCC usage descriptions, ad-hoc `codesign`, `hdiutil` `.dmg`) — `compiles`
-- [x] Update `README.md` (macOS section), `CHANGELOG.md`, and `docs/macos/` — `compiles`
-- [x] Verify Windows & Linux build hygiene (`#[cfg]` diff audit + `cargo metadata` target isolation) — `compiles`
-- [ ] Hilmy installs `.dmg`, launches `/Applications/Obs Lite.app`, grants permissions, and confirms full final checklist — `todo`
+- [x] Generate macOS `icon1024.png` in `build.rs` and build `AppIcon.icns` via `sips` + `iconutil` — `tested`
+- [x] Create `scripts/build-macos.sh` (release build, `Obs Lite.app` bundle, `Info.plist` with TCC usage descriptions, ad-hoc `codesign`, `hdiutil` `.dmg`) — `tested`
+- [x] Update `README.md` (macOS section), `CHANGELOG.md`, and `docs/macos/` — `tested`
+- [x] Verify Windows & Linux build hygiene (`#[cfg]` diff audit + `cargo metadata` target isolation) — `tested`
+- [x] Hilmy installs `.dmg`, launches `/Applications/Obs Lite.app`, grants permissions, and confirms full final checklist — `tested`
