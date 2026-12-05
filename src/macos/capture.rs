@@ -38,7 +38,7 @@ unsafe impl<T: objc2::Message> Send for SendRetained<T> {}
 unsafe impl<T: objc2::Message> Sync for SendRetained<T> {}
 
 /// Queries ScreenCaptureKit for available displays/windows with a timeout so the UI never hangs.
-fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
+pub(super) fn shareable_content() -> Result<Retained<SCShareableContent>, String> {
     let (tx, rx) = mpsc::channel::<Result<SendRetained<SCShareableContent>, String>>();
     let tx = Mutex::new(Some(tx));
     let block = RcBlock::new(move |content: *mut SCShareableContent, err: *mut NSError| {

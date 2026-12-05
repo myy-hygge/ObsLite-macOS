@@ -46,9 +46,12 @@ dispatch2 = "0.3.1"
 libc = "0.2"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
+objc2-audio-toolbox = { version = "0.3.2", features = ["AudioConverter"] }
+objc2-av-foundation = { version = "0.3.2", features = ["AVCaptureAudioDataOutput", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureSession", "AVMediaFormat", "block2", "dispatch2", "objc2-core-media"] }
+objc2-core-audio-types = { version = "0.3.2", features = ["CoreAudioBaseTypes"] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFBase", "CFDictionary", "CFNumber", "CFString"] }
 objc2-core-graphics = { version = "0.3.2", features = ["CGDirectDisplay"] }
-objc2-core-media = { version = "0.3.2", features = ["CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime"] }
+objc2-core-media = { version = "0.3.2", features = ["CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-audio-types"] }
 objc2-core-video = { version = "0.3.2", features = ["CVBase", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
 objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSDictionary", "NSError", "NSGeometry", "NSLocale", "NSObject", "NSString", "NSValue"] }
 objc2-screen-capture-kit = { version = "0.3.2", features = ["SCError", "SCShareableContent", "SCStream", "block2", "dispatch2", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }

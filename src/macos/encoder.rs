@@ -18,6 +18,14 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use objc2_audio_toolbox::{
+    AudioConverterDispose, AudioConverterFillComplexBuffer, AudioConverterNew, AudioConverterRef,
+    AudioConverterSetProperty, kAudioConverterEncodeBitRate,
+};
+use objc2_core_audio_types::{
+    AudioBuffer, AudioBufferList, AudioStreamBasicDescription, AudioStreamPacketDescription,
+    kAudioFormatFlagIsPacked, kAudioFormatFlagIsSignedInteger, kAudioFormatLinearPCM, kAudioFormatMPEG4AAC,
+};
 use objc2_core_foundation::{
     CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType, kCFBooleanFalse, kCFBooleanTrue,
 };
@@ -62,6 +70,12 @@ const MAX_PICTURES: usize = 6;
 const FRAGMENT_TICKS: i64 = TICKS_PER_SECOND / 2;
 /// Video track timescale in MP4 (90 kHz, standard for H.264).
 const VIDEO_TIMESCALE: u32 = 90_000;
+/// Samples per AAC-LC frame (1024 frames per channel).
+const AAC_SAMPLES_PER_FRAME: usize = 1024;
+/// Bytes of S16LE interleaved stereo PCM per AAC-LC frame (1024 * 2 ch * 2 bytes = 4096).
+const AAC_FRAME_BYTES: usize = AAC_SAMPLES_PER_FRAME * CHANNELS * 2;
+/// Target AAC-LC bitrate (192 kbps, matching Windows and Linux).
+const AAC_BITRATE: u32 = 192_000;
 
 pub struct EncoderSettings {
     pub origin: (u32, u32),
@@ -69,7 +83,6 @@ pub struct EncoderSettings {
     pub output: (u32, u32),
     pub fps: u32,
     pub bitrate: u32,
-    #[allow(dead_code)]
     pub audio: bool,
     pub overlay: Option<Place>,
 }
@@ -85,7 +98,6 @@ pub struct FrameRef<'a> {
 #[derive(Clone, Debug)]
 pub enum StreamFormat {
     Video { width: u16, height: u16, sps: Vec<u8>, pps: Vec<u8> },
-    #[allow(dead_code)]
     Audio { sample_rate: u32, channels: u16 },
 }
 
@@ -119,6 +131,7 @@ struct CallbackContext {
 pub struct Encoder {
     inner: Arc<Inner>,
     session: Option<Arc<VtSession>>,
+    audio: Option<Mutex<AacEncoder>>,
     callback_ctx: *mut CallbackContext,
     producer: Option<JoinHandle<()>>,
     overlay: Mutex<Option<Place>>,
@@ -137,6 +150,17 @@ impl Encoder {
         outputs: Arc<Mutex<Outputs>>,
     ) -> Result<Self, String> {
         let fps = s.fps.max(1);
+        let audio = if s.audio {
+            let aac = AacEncoder::new()?;
+            outputs
+                .lock()
+                .unwrap()
+                .set_audio_format(Some(StreamFormat::Audio { sample_rate: SAMPLE_RATE, channels: CHANNELS as u16 }));
+            Some(Mutex::new(aac))
+        } else {
+            None
+        };
+
         let inner = Arc::new(Inner {
             pictures: Mutex::new(Vec::new()),
             latest: Mutex::new(None),
@@ -186,6 +210,7 @@ impl Encoder {
         Ok(Self {
             inner,
             session: Some(session),
+            audio,
             callback_ctx,
             producer: Some(producer),
             overlay: Mutex::new(s.overlay),
@@ -226,8 +251,20 @@ impl Encoder {
         *self.inner.overlay.lock().unwrap() = Some((pixels.to_vec(), rect));
     }
 
-    /// Phase 1 stub: audio encoding via AudioToolbox AAC-LC lands in Phase 2.
-    pub fn push_audio(&self, _pcm: Vec<u8>) {}
+    /// Encodes interleaved 16-bit stereo PCM from the shared `audio::Mixer` into AAC-LC packets.
+    pub fn push_audio(&self, pcm: Vec<u8>) {
+        let Some(audio) = &self.audio else { return };
+        let mut aac = audio.lock().unwrap();
+        match aac.encode(&pcm) {
+            Ok(packets) if !packets.is_empty() => {
+                self.inner.output.lock().unwrap().audio(packets);
+            }
+            Ok(_) => {}
+            Err(e) => {
+                self.inner.output.lock().unwrap().record_error(e);
+            }
+        }
+    }
 
     pub fn stats(&self) -> (u64, u64) {
         (self.inner.encoded.load(Ordering::Relaxed), self.inner.lagged.load(Ordering::Relaxed))
@@ -612,6 +649,177 @@ fn free_picture(pictures: &mut Vec<Arc<Vec<u8>>>, bytes: usize) -> Option<usize>
 }
 
 // ---------------------------------------------------------------------------
+// AudioToolbox AAC-LC Encoder (`AudioConverter`)
+// ---------------------------------------------------------------------------
+
+struct AacEncoder {
+    converter: AudioConverterRef,
+    pcm_buf: Vec<u8>,
+    out_buf: Vec<u8>,
+    samples_encoded: u64,
+}
+
+// SAFETY: `AacEncoder` is only accessed through `Mutex<AacEncoder>`.
+unsafe impl Send for AacEncoder {}
+
+struct PcmFeed {
+    ptr: *const u8,
+    len: usize,
+    consumed: bool,
+}
+
+const NO_MORE_DATA_ERR: i32 = -1;
+
+unsafe extern "C-unwind" fn aac_input_proc(
+    _converter: AudioConverterRef,
+    io_number_data_packets: NonNull<u32>,
+    io_data: NonNull<AudioBufferList>,
+    _out_data_packet_description: *mut *mut AudioStreamPacketDescription,
+    in_user_data: *mut c_void,
+) -> i32 {
+    if in_user_data.is_null() {
+        unsafe { *io_number_data_packets.as_ptr() = 0 };
+        return NO_MORE_DATA_ERR;
+    }
+    let feed = unsafe { &mut *(in_user_data as *mut PcmFeed) };
+    if feed.consumed || feed.len == 0 {
+        unsafe { *io_number_data_packets.as_ptr() = 0 };
+        return NO_MORE_DATA_ERR;
+    }
+    let frames = (feed.len / (CHANNELS * 2)) as u32;
+    feed.consumed = true;
+    unsafe {
+        *io_number_data_packets.as_ptr() = frames;
+        let list = &mut *io_data.as_ptr();
+        list.mNumberBuffers = 1;
+        list.mBuffers[0] = AudioBuffer {
+            mNumberChannels: CHANNELS as u32,
+            mDataByteSize: feed.len as u32,
+            mData: feed.ptr as *mut c_void,
+        };
+    }
+    0
+}
+
+impl AacEncoder {
+    fn new() -> Result<Self, String> {
+        let src = AudioStreamBasicDescription {
+            mSampleRate: SAMPLE_RATE as f64,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: (CHANNELS * 2) as u32,
+            mFramesPerPacket: 1,
+            mBytesPerFrame: (CHANNELS * 2) as u32,
+            mChannelsPerFrame: CHANNELS as u32,
+            mBitsPerChannel: 16,
+            mReserved: 0,
+        };
+        let dst = AudioStreamBasicDescription {
+            mSampleRate: SAMPLE_RATE as f64,
+            mFormatID: kAudioFormatMPEG4AAC,
+            mFormatFlags: 0,
+            mBytesPerPacket: 0,
+            mFramesPerPacket: AAC_SAMPLES_PER_FRAME as u32,
+            mBytesPerFrame: 0,
+            mChannelsPerFrame: CHANNELS as u32,
+            mBitsPerChannel: 0,
+            mReserved: 0,
+        };
+        let mut converter: AudioConverterRef = ptr::null_mut();
+        let status = unsafe {
+            AudioConverterNew(
+                NonNull::from(&src),
+                NonNull::from(&dst),
+                NonNull::from(&mut converter),
+            )
+        };
+        if status != 0 || converter.is_null() {
+            return Err(format!("AudioConverterNew (AAC) failed (OSStatus {status})"));
+        }
+        let bitrate = AAC_BITRATE;
+        unsafe {
+            let _ = AudioConverterSetProperty(
+                converter,
+                kAudioConverterEncodeBitRate,
+                std::mem::size_of::<u32>() as u32,
+                NonNull::from(&bitrate).cast::<c_void>(),
+            );
+        }
+        Ok(Self {
+            converter,
+            pcm_buf: Vec::with_capacity(AAC_FRAME_BYTES * 4),
+            out_buf: vec![0u8; 4096],
+            samples_encoded: 0,
+        })
+    }
+
+    fn encode(&mut self, pcm: &[u8]) -> Result<Vec<Packet>, String> {
+        self.pcm_buf.extend_from_slice(pcm);
+        let mut packets = Vec::new();
+        while self.pcm_buf.len() >= AAC_FRAME_BYTES {
+            let mut feed = PcmFeed {
+                ptr: self.pcm_buf.as_ptr(),
+                len: AAC_FRAME_BYTES,
+                consumed: false,
+            };
+            let mut out_packets: u32 = 1;
+            let mut out_list = AudioBufferList {
+                mNumberBuffers: 1,
+                mBuffers: [AudioBuffer {
+                    mNumberChannels: CHANNELS as u32,
+                    mDataByteSize: self.out_buf.len() as u32,
+                    mData: self.out_buf.as_mut_ptr().cast::<c_void>(),
+                }],
+            };
+            let mut packet_desc = AudioStreamPacketDescription {
+                mStartOffset: 0,
+                mVariableFramesInPacket: 0,
+                mDataByteSize: 0,
+            };
+            let status = unsafe {
+                AudioConverterFillComplexBuffer(
+                    self.converter,
+                    Some(aac_input_proc),
+                    (&mut feed as *mut PcmFeed).cast::<c_void>(),
+                    NonNull::from(&mut out_packets),
+                    NonNull::from(&mut out_list),
+                    &mut packet_desc,
+                )
+            };
+            if feed.consumed {
+                self.pcm_buf.drain(..AAC_FRAME_BYTES);
+            }
+            if status != 0 && status != NO_MORE_DATA_ERR {
+                return Err(format!("AudioConverterFillComplexBuffer failed (OSStatus {status})"));
+            }
+            let size = out_list.mBuffers[0].mDataByteSize as usize;
+            if out_packets > 0 && size > 0 {
+                let time = (self.samples_encoded as i128 * TICKS_PER_SECOND as i128 / SAMPLE_RATE as i128) as i64;
+                let duration = (AAC_SAMPLES_PER_FRAME as i128 * TICKS_PER_SECOND as i128 / SAMPLE_RATE as i128) as i64;
+                self.samples_encoded += AAC_SAMPLES_PER_FRAME as u64;
+                packets.push(Packet {
+                    data: self.out_buf[..size].into(),
+                    time,
+                    duration,
+                    key: true,
+                });
+            }
+        }
+        Ok(packets)
+    }
+}
+
+impl Drop for AacEncoder {
+    fn drop(&mut self) {
+        if !self.converter.is_null() {
+            unsafe {
+                AudioConverterDispose(self.converter);
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Crash-safe Fragmented MP4 Muxer (`shiguredo_mp4` + `crate::mp4::defragment`)
 // ---------------------------------------------------------------------------
 
@@ -892,5 +1100,44 @@ mod tests {
         let meta = std::fs::metadata(&saved).unwrap();
         let _ = std::fs::remove_file(&saved);
         assert!(meta.len() > 512, "MP4 too small: {}", meta.len());
+    }
+
+    #[test]
+    fn audiotoolbox_encodes_pcm_to_aac_and_muxes_av_mp4() {
+        let clock = Arc::new(Clock::new());
+        let started = Arc::new(AtomicBool::new(false));
+        let outputs: Arc<Mutex<Outputs>> = Arc::default();
+        let path = std::env::temp_dir().join(format!("obs-lite-mac-av-{}.mp4", std::process::id()));
+        outputs.lock().unwrap().start_file(path.clone());
+        let settings = EncoderSettings {
+            origin: (0, 0),
+            input: (320, 240),
+            output: (320, 240),
+            fps: 30,
+            bitrate: 1_500_000,
+            audio: true,
+            overlay: None,
+        };
+        let encoder = Encoder::new(settings, clock, started, outputs).unwrap();
+        let bgra = [40u8, 120, 220, 255].repeat(320 * 240);
+        encoder.push_frame(&FrameRef { data: &bgra, size: (320, 240), stride: 320 * 4 });
+        // Push ~0.6 s of 440 Hz stereo S16LE sine wave so at least one 500 ms fragment flushes.
+        let frames = (SAMPLE_RATE as usize * 6) / 10;
+        let pcm: Vec<u8> = (0..frames)
+            .flat_map(|i| {
+                let s = ((i as f32 * 440.0 * std::f32::consts::TAU / SAMPLE_RATE as f32).sin() * 0.3 * i16::MAX as f32) as i16;
+                let b = s.to_le_bytes();
+                [b[0], b[1], b[0], b[1]]
+            })
+            .collect();
+        encoder.push_audio(pcm);
+        thread::sleep(Duration::from_millis(650));
+        let pending = encoder.finish().expect("pending file");
+        let saved = pending.finish().unwrap();
+        let bytes = std::fs::read(&saved).unwrap();
+        let _ = std::fs::remove_file(&saved);
+        assert!(bytes.windows(4).any(|w| w == b"avc1"), "missing avc1 video track");
+        assert!(bytes.windows(4).any(|w| w == b"mp4a"), "missing mp4a audio track");
+        assert!(!bytes.windows(4).any(|w| w == b"moof"), "file should be defragmented");
     }
 }

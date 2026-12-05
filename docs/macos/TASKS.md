@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Hilmy tests Phase 1 (`--selftest` and GUI display recording) and confirms a valid, playable video-only MP4, then we begin **Phase 2** (Desktop Audio + Microphone + AudioToolbox AAC-LC + A/V sync).
+**Next step:** Hilmy tests Phase 2 (desktop audio + microphone + A/V sync) and confirms, then we begin **Phase 3** (Global Hotkeys, Menu Bar Tray, Pause/Resume & Settings integration).
 
 ## Status Legend
 
@@ -24,22 +24,22 @@
 
 ## Phase 1 — Display Capture to MP4 (Video Only)
 
-- [x] Add `[target.'cfg(target_os = "macos")'.dependencies]` in `Cargo.toml` (`objc2`, `objc2-screen-capture-kit`, `objc2-video-toolbox`, `objc2-core-media`, `objc2-core-video`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-app-kit`, `objc2-foundation`, `block2`, `dispatch2`, `shiguredo_mp4`, `libc`, `raw-window-handle`, `tray-icon`) — `compiles`
-- [x] Wire `#[cfg(target_os = "macos")] mod macos; use macos as platform;` in `src/main.rs` and minimal `#[cfg]` gate in `src/app.rs` for display listing — `compiles`
-- [x] Implement `src/macos/sys.rs` (CPU time, local time, locale, CJK font lookup, Finder open/reveal, notifications, `NSWindow` handle) — `compiles`
-- [x] Implement stub `src/macos/audio.rs`, `src/macos/camera.rs`, `src/macos/hotkeys.rs` so the app compiles and runs end-to-end — `compiles`
-- [x] Implement `src/macos/capture.rs` display enumeration (main display first, Retina pixel-aware) and ScreenCaptureKit `SCStream` display capture + preview + PNG snapshot — `compiles`
-- [x] Implement `src/macos/encoder.rs` VideoToolbox H.264 encoder + `video-frames` CFR producer + `shiguredo_mp4` fMP4 `Muxer` + `mp4::defragment` — `compiles`
-- [x] Add automated unit tests (fMP4 mux -> `mp4::defragment`, `sys::local_time`, VideoToolbox synthetic frame encode) and pass `cargo test` (129 passed) + `cargo clippy` — `compiles`
-- [ ] Verify `--selftest` and UI recording produce a valid, playable video-only MP4 (confirmed by Hilmy) — `todo`
+- [x] Add `[target.'cfg(target_os = "macos")'.dependencies]` in `Cargo.toml` — `tested`
+- [x] Wire `#[cfg(target_os = "macos")] mod macos; use macos as platform;` in `src/main.rs` and minimal `#[cfg]` gate in `src/app.rs` for display listing — `tested`
+- [x] Implement `src/macos/sys.rs` (CPU time, local time, locale, CJK font lookup, Finder open/reveal, notifications, `NSWindow` handle) — `tested`
+- [x] Implement stub `src/macos/audio.rs`, `src/macos/camera.rs`, `src/macos/hotkeys.rs` — `tested`
+- [x] Implement `src/macos/capture.rs` display enumeration (main display first, Retina pixel-aware) and ScreenCaptureKit `SCStream` display capture + preview + PNG snapshot — `tested`
+- [x] Implement `src/macos/encoder.rs` VideoToolbox H.264 encoder + `video-frames` CFR producer + `shiguredo_mp4` fMP4 `Muxer` + `mp4::defragment` — `tested`
+- [x] Add automated unit tests and pass `cargo test` + `cargo clippy` — `tested`
+- [x] Verify `--selftest` and UI recording produce a valid, playable video-only MP4 (confirmed by Hilmy) — `tested`
 
 ---
 
 ## Phase 2 — Audio (Desktop + Microphone) & A/V Sync
 
-- [ ] Implement AudioToolbox AAC-LC (`AudioConverter`, 48 kHz stereo, 192 kbps) in `src/macos/encoder.rs` + wire `mp4a` track into `shiguredo_mp4` muxer — `todo`
-- [ ] Implement desktop audio capture via ScreenCaptureKit audio-only `SCStream` (`InputKind::System`, `excludesCurrentProcessAudio = true`) in `src/macos/audio.rs` — `todo`
-- [ ] Implement microphone listing & capture via AVFoundation (`AVCaptureSession` + `AVCaptureAudioDataOutput`, 48 kHz stereo `f32`) in `src/macos/audio.rs` — `todo`
+- [x] Implement AudioToolbox AAC-LC (`AudioConverter`, 48 kHz stereo, 192 kbps) in `src/macos/encoder.rs` + wire `mp4a` track into `shiguredo_mp4` muxer + unit test (`audiotoolbox_encodes_pcm_to_aac_and_muxes_av_mp4`) — `compiles`
+- [x] Implement desktop audio capture via ScreenCaptureKit audio-only `SCStream` (`InputKind::System`, `excludesCurrentProcessAudio = true`) in `src/macos/audio.rs` — `compiles`
+- [x] Implement microphone listing & capture via AVFoundation (`AVCaptureSession` + `AVCaptureAudioDataOutput`, 48 kHz stereo `f32`) in `src/macos/audio.rs` — `compiles`
 - [ ] Verify audio meters, RNNoise mic denoise, limiter, and A/V sync in `--selftest` and UI recording (confirmed by Hilmy) — `todo`
 
 ---
