@@ -21,7 +21,7 @@ global-hotkey = "0.10.0"
 # Already used by windows-capture; named here to drive its capture on a thread of our own.
 parking_lot = "0.12.5"
 raw-window-handle = "0.6.2"
-tray-icon = { version = "0.26.0", default-features = false }
+tray-icon = { version = "0.27.0", default-features = false }
 wasapi = "0.27.0"
 windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications", "Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi", "Win32_Media_MediaFoundation", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Storage_Streams", "System", "Win32_System_WinRT", "Web_Http", "Web_Http_Headers"] }
 windows-capture = "2.0.1"
@@ -59,7 +59,7 @@ objc2-screen-capture-kit = { version = "0.3.2", features = ["SCError", "SCSharea
 objc2-video-toolbox = { version = "0.3.2", features = ["VTBase", "VTCompressionProperties", "VTCompressionSession", "VTErrors", "VTSession", "objc2-core-media", "objc2-core-video"] }
 raw-window-handle = "0.6.2"
 shiguredo_mp4 = "2026.5.0"
-tray-icon = { version = "0.26.0", default-features = false }
+tray-icon = { version = "0.27.0", default-features = false }
 
 [profile.release]
 opt-level = 3
