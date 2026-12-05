@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- macOS port (`x86_64-apple-darwin`, macOS 13+, tested on macOS 14 Sonoma): display and window
+  capture with Retina scaling via ScreenCaptureKit, hardware H.264 encoding via VideoToolbox,
+  AAC-LC encoding via AudioToolbox, desktop and per-application audio via ScreenCaptureKit (no
+  third-party virtual audio driver required), microphone and webcam overlay via AVFoundation,
+  crash-safe fragmented MP4 via `shiguredo_mp4` + `src/mp4.rs`, global hotkeys, menu bar tray
+  icon, hide-from-capture, and `.app` / `.dmg` packaging script (`scripts/build-macos.sh`). See
+  `docs/macos/` for full architecture, decisions, packaging and limitations.
+
 ### Changed
 
 - Obs Lite wakes up less often, so it uses less CPU: while recording with silent meters the

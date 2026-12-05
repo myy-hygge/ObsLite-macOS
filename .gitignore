@@ -1,4 +1,5 @@
 /target
+/dist
 /THIRD-PARTY-LICENSES.html
 /vendor
 /.flatpak-builder

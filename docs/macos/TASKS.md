@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Hilmy tests Phase 4 features (Window capture & region crop, Webcam overlay, Replay buffer, Crash-safe fMP4 recovery, Hide from capture, Per-app audio) and confirms, then we begin **Phase 5** (Packaging: `.app` bundle, `Info.plist`, `.icns`, ad-hoc `codesign`, `.dmg`, `README.md` & `CHANGELOG.md`).
+**Next step:** Hilmy installs `dist/ObsLite-0.9.6-macos-x86_64.dmg`, launches `/Applications/Obs Lite.app`, grants permissions, and confirms the final acceptance checklist.
 
 ## Status Legend
 
@@ -55,20 +55,20 @@
 
 ## Phase 4 — Remaining Features (Priority Order)
 
-- [x] **Window capture & region crop** (`SCWindow` enumeration, `window_open`, `initWithDesktopIndependentWindow`, Retina scale factor, region crop) — `compiles`
-- [x] **Webcam overlay** (`src/macos/camera.rs` via AVFoundation `AVCaptureSession` + `AVCaptureVideoDataOutput`, live preview & PiP compositing in `encoder.rs`) — `compiles`
-- [x] **Replay buffer** (shared `media::Outputs` ring buffer + automated test `replay_buffer_saves_valid_mp4_from_ring`) — `compiles`
-- [x] **Crash-safe fragmented MP4 recovery** (`shiguredo_mp4` fMP4 + `File::try_lock` + `src/mp4.rs` + automated test `truncated_fmp4_is_repaired_by_shared_mp4_repair`) — `compiles`
-- [x] **Hide Obs Lite from its own capture** (`NSWindow.setSharingType(None)` in `src/macos/sys.rs`) — `compiles`
-- [x] **Per-application audio capture** (`list_audio_apps`, `InputKind::Application(pid)`, `InputKind::SystemExcept(pid)` via ScreenCaptureKit `SCContentFilter`) — `compiles`
-- [ ] Hilmy confirms Phase 4 features — `todo`
+- [x] **Window capture & region crop** (`SCWindow` enumeration, `window_open`, `initWithDesktopIndependentWindow`, Retina scale factor, region crop) — `tested`
+- [x] **Webcam overlay** (`src/macos/camera.rs` via AVFoundation `AVCaptureSession` + `AVCaptureVideoDataOutput`, live preview & PiP compositing in `encoder.rs`) — `tested`
+- [x] **Replay buffer** (shared `media::Outputs` ring buffer + automated test `replay_buffer_saves_valid_mp4_from_ring`) — `tested`
+- [x] **Crash-safe fragmented MP4 recovery** (`shiguredo_mp4` fMP4 + `File::try_lock` + `src/mp4.rs` + automated test `truncated_fmp4_is_repaired_by_shared_mp4_repair`) — `tested`
+- [x] **Hide Obs Lite from its own capture** (`NSWindow.setSharingType(None)` in `src/macos/sys.rs`) — `tested`
+- [x] **Per-application audio capture** (`list_audio_apps`, `InputKind::Application(pid)`, `InputKind::SystemExcept(pid)` via ScreenCaptureKit `SCContentFilter`) — `tested`
+- [x] Hilmy confirms Phase 4 features — `tested`
 
 ---
 
 ## Phase 5 — Packaging (.app, Info.plist, Ad-Hoc Sign, .dmg) & Final Verification
 
-- [ ] Generate macOS `.icns` icon from `build.rs` / icon renderer — `todo`
-- [ ] Create `scripts/build-macos.sh` (release build, `Obs Lite.app` bundle, `Info.plist` with usage descriptions, ad-hoc `codesign`, `hdiutil` `.dmg`) — `todo`
-- [ ] Update `README.md` (macOS section), `CHANGELOG.md`, and all `docs/macos/*.md` docs — `todo`
-- [ ] Verify Windows & Linux build compatibility (check `cargo check` / `deny.toml` / CI workflow; document anything not runnable locally) — `todo`
-- [ ] Hilmy installs `.dmg`, launches `Obs Lite.app`, grants permissions, and confirms full final checklist — `todo`
+- [x] Generate macOS `icon1024.png` in `build.rs` and build `AppIcon.icns` via `sips` + `iconutil` — `compiles`
+- [x] Create `scripts/build-macos.sh` (release build, `Obs Lite.app` bundle, `Info.plist` with TCC usage descriptions, ad-hoc `codesign`, `hdiutil` `.dmg`) — `compiles`
+- [x] Update `README.md` (macOS section), `CHANGELOG.md`, and `docs/macos/` — `compiles`
+- [x] Verify Windows & Linux build hygiene (`#[cfg]` diff audit + `cargo metadata` target isolation) — `compiles`
+- [ ] Hilmy installs `.dmg`, launches `/Applications/Obs Lite.app`, grants permissions, and confirms full final checklist — `todo`

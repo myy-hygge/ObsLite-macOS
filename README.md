@@ -206,6 +206,22 @@ The same interface and recordings, with what Linux desktops allow:
   asks. The full list, with the reason for each, is in
   [the manifest](packaging/flatpak/io.github._25Dark25.ObsLite.yml).
 
+## macOS
+
+macOS 13 (Ventura) or newer (`x86_64`, tested on macOS 14 Sonoma Intel; universal `arm64` build optional):
+
+- **Native Apple frameworks, zero bundled runtimes**: ScreenCaptureKit for display/window capture,
+  desktop audio (no BlackHole or virtual audio driver required) and per-application audio;
+  VideoToolbox for hardware H.264; AudioToolbox for AAC-LC; AVFoundation for microphone and webcam;
+  pure-Rust fragmented MP4 (`shiguredo_mp4`) with in-place defragmentation and crash repair.
+- **Global hotkeys & menu bar icon**: Carbon `RegisterEventHotKey` (works globally without
+  Accessibility permission) and native macOS menu bar icon.
+- **Hide from capture**: `NSWindow.sharingType = .none` keeps Obs Lite out of its own captures.
+- **Packaging**: run `./scripts/build-macos.sh` to build `dist/Obs Lite.app` (ad-hoc signed with
+  `codesign -s -` and required TCC usage descriptions in `Info.plist`) and
+  `dist/ObsLite-<version>-macos-x86_64.dmg`. See [docs/macos/PACKAGING.md](docs/macos/PACKAGING.md)
+  and [docs/macos/KNOWN_LIMITATIONS.md](docs/macos/KNOWN_LIMITATIONS.md) for Gatekeeper and TCC notes.
+
 ## Configuration
 
 Everything is set from the interface (*Settings* and the docks) and saved in

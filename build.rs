@@ -113,6 +113,14 @@ fn main() {
     encoder.set_depth(png::BitDepth::Eight);
     encoder.write_header().unwrap().write_image_data(&render(256)).unwrap();
 
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        let png1024 = fs::File::create(out.join("icon1024.png")).unwrap();
+        let mut encoder = png::Encoder::new(png1024, 1024, 1024);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.write_header().unwrap().write_image_data(&render(1024)).unwrap();
+    }
+
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
         res.set_icon(ico_path.to_str().unwrap());
