@@ -42,11 +42,11 @@ use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionCopyProperty, VTSessionSetProperty,
     kVTCompressionPropertyKey_AllowFrameReordering, kVTCompressionPropertyKey_AverageBitRate,
     kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
-    kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
-    kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
-    kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder, kVTCompressionPropertyKey_YCbCrMatrix,
-    kVTEncodeFrameOptionKey_ForceKeyFrame, kVTProfileLevel_H264_High_AutoLevel,
-    kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder,
+    kVTCompressionPropertyKey_MaxFrameDelayCount, kVTCompressionPropertyKey_MaxKeyFrameInterval,
+    kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_RealTime,
+    kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+    kVTCompressionPropertyKey_YCbCrMatrix, kVTEncodeFrameOptionKey_ForceKeyFrame,
+    kVTProfileLevel_H264_High_AutoLevel, kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder,
 };
 use shiguredo_mp4::boxes::{
     AudioSampleEntryFields, Avc1Box, AvccBox, EsdsBox, Mp4aBox, SampleEntry, VisualSampleEntryFields,
@@ -63,7 +63,7 @@ pub type Outputs = media::Outputs<Mp4>;
 pub type PendingFile = media::PendingFile<Mp4>;
 
 /// Queued frames allowed in flight before the producer skips a slot.
-const QUEUED_FRAMES: u64 = 8;
+const QUEUED_FRAMES: u64 = 16;
 /// Pooled CPU pictures: newest + spare for concurrent capture/encoding.
 const MAX_PICTURES: usize = 6;
 /// Fragment duration in 100 ns ticks (500 ms, matching Windows and Linux).
@@ -354,6 +354,7 @@ fn create_vt_session(
     unsafe {
         let _ = set_bool(kVTCompressionPropertyKey_RealTime, true);
         let _ = set_bool(kVTCompressionPropertyKey_AllowFrameReordering, false);
+        let _ = set_i32(kVTCompressionPropertyKey_MaxFrameDelayCount, 0);
         let _ = set_i32(kVTCompressionPropertyKey_AverageBitRate, bitrate as i32);
         let _ = set_i32(kVTCompressionPropertyKey_ExpectedFrameRate, fps as i32);
         let _ = set_i32(kVTCompressionPropertyKey_MaxKeyFrameInterval, (fps * 2) as i32);
@@ -1177,5 +1178,47 @@ mod tests {
         assert!(bytes.windows(4).any(|w| w == b"avc1"), "missing avc1 video track");
         assert!(bytes.windows(4).any(|w| w == b"mp4a"), "missing mp4a audio track");
         assert!(!bytes.windows(4).any(|w| w == b"moof"), "file should be defragmented");
+    }
+
+    #[test]
+    fn pause_and_resume_omits_paused_duration_in_mp4() {
+        let clock = Arc::new(Clock::new());
+        let started = Arc::new(AtomicBool::new(false));
+        let outputs: Arc<Mutex<Outputs>> = Arc::default();
+        let path = std::env::temp_dir().join(format!("obs-lite-mac-pause-{}.mp4", std::process::id()));
+        outputs.lock().unwrap().start_file(path.clone());
+        let settings = EncoderSettings {
+            origin: (0, 0),
+            input: (320, 240),
+            output: (320, 240),
+            fps: 30,
+            bitrate: 1_500_000,
+            audio: false,
+            overlay: None,
+        };
+        let encoder = Encoder::new(settings, clock, started, outputs.clone()).unwrap();
+        let bgra = [80u8, 160, 240, 255].repeat(320 * 240);
+        encoder.push_frame(&FrameRef { data: &bgra, size: (320, 240), stride: 320 * 4 });
+        thread::sleep(Duration::from_millis(350));
+        outputs.lock().unwrap().set_file_paused(true);
+        let during_pause = outputs.lock().unwrap().recorded();
+        thread::sleep(Duration::from_millis(450));
+        assert_eq!(outputs.lock().unwrap().recorded(), during_pause, "timer must stop while paused");
+        outputs.lock().unwrap().set_file_paused(false);
+        thread::sleep(Duration::from_millis(500));
+        let recorded = outputs.lock().unwrap().recorded();
+        let (enc, lag) = encoder.stats();
+        let err = outputs.lock().unwrap().encoder_error().map(str::to_owned);
+        let failed = outputs.lock().unwrap().failed();
+        assert!(
+            recorded > during_pause,
+            "recording must continue after resume: during_pause={during_pause:?} recorded={recorded:?} enc={enc} lag={lag} failed={failed} err={err:?}"
+        );
+        assert!(recorded < Duration::from_millis(950), "paused time must be excluded: {recorded:?}");
+        let pending = encoder.finish().expect("pending file");
+        let saved = pending.finish().unwrap();
+        let meta = std::fs::metadata(&saved).unwrap();
+        let _ = std::fs::remove_file(&saved);
+        assert!(meta.len() > 512);
     }
 }

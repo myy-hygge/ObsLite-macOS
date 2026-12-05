@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Hilmy tests Phase 2 (desktop audio + microphone + A/V sync) and confirms, then we begin **Phase 3** (Global Hotkeys, Menu Bar Tray, Pause/Resume & Settings integration).
+**Next step:** Hilmy tests Phase 3 (global hotkeys, menu bar tray, pause/resume, Settings) and confirms, then we begin **Phase 4** (Window capture & region crop, webcam overlay, replay buffer, crash-safe fMP4 recovery, hide from capture, per-app audio).
 
 ## Status Legend
 
@@ -37,20 +37,19 @@
 
 ## Phase 2 — Audio (Desktop + Microphone) & A/V Sync
 
-- [x] Implement AudioToolbox AAC-LC (`AudioConverter`, 48 kHz stereo, 192 kbps) in `src/macos/encoder.rs` + wire `mp4a` track into `shiguredo_mp4` muxer + unit test (`audiotoolbox_encodes_pcm_to_aac_and_muxes_av_mp4`) — `compiles`
-- [x] Implement desktop audio capture via ScreenCaptureKit audio-only `SCStream` (`InputKind::System`, `excludesCurrentProcessAudio = true`) in `src/macos/audio.rs` — `compiles`
-- [x] Implement microphone listing & capture via AVFoundation (`AVCaptureSession` + `AVCaptureAudioDataOutput`, 48 kHz stereo `f32`) in `src/macos/audio.rs` — `compiles`
-- [ ] Verify audio meters, RNNoise mic denoise, limiter, and A/V sync in `--selftest` and UI recording (confirmed by Hilmy) — `todo`
+- [x] Implement AudioToolbox AAC-LC (`AudioConverter`, 48 kHz stereo, 192 kbps) in `src/macos/encoder.rs` + wire `mp4a` track into `shiguredo_mp4` muxer + unit test — `tested`
+- [x] Implement desktop audio capture via ScreenCaptureKit audio-only `SCStream` (`InputKind::System`, `excludesCurrentProcessAudio = true`) in `src/macos/audio.rs` — `tested`
+- [x] Implement microphone listing & capture via AVFoundation (`AVCaptureSession` + `AVCaptureAudioDataOutput`, native mono/any-rate -> 48 kHz stereo `f32`) in `src/macos/audio.rs` — `tested`
+- [x] Verify audio meters, RNNoise mic denoise, limiter, and A/V sync in `--selftest` and UI recording (confirmed by Hilmy) — `tested`
 
 ---
 
 ## Phase 3 — Hotkeys, Tray, Pause/Resume & Settings Integration
 
-- [ ] Implement `src/macos/hotkeys.rs` using `global-hotkey` (Carbon `RegisterEventHotKey`) + unit tests — `todo`
-- [ ] Verify/tune `src/tray.rs` (`NSStatusItem` menu bar icon, state colors, menu actions, minimize-to-tray behavior) on macOS — `todo`
-- [ ] Verify Pause / Resume with VideoToolbox `kVTEncodeFrameOptionKey_ForceKeyFrame` (file duration excludes pause, clean A/V continuity) — `todo`
-- [ ] Verify Settings integration (FPS, resolution 720p/1080p/Native, quality, output folder picker `rfd`, language switching, notifications) — `todo`
-- [ ] Hilmy confirms Phase 3 checklist — `todo`
+- [x] Implement `src/macos/hotkeys.rs` using `global-hotkey` (Carbon `RegisterEventHotKey`) + unit tests — `compiles`
+- [x] Tune `src/tray.rs` (`with_menu_on_left_click` on macOS) and implement `set_taskbar_button` (`NSApplicationActivationPolicy`) in `src/macos/sys.rs` — `compiles`
+- [x] Add automated Pause / Resume test with VideoToolbox forced keyframe (`pause_and_resume_omits_paused_duration_in_mp4`) — `compiles`
+- [ ] Hilmy confirms Phase 3 checklist (hotkeys, menu bar tray, pause/resume, Settings) — `todo`
 
 ---
 

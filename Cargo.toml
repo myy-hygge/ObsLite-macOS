@@ -43,6 +43,7 @@ tray-icon = { version = "0.26.0", default-features = false, features = ["ksni"] 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6.2"
 dispatch2 = "0.3.1"
+global-hotkey = "0.10.0"
 libc = "0.2"
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", features = ["NSApplication", "NSResponder", "NSScreen", "NSView", "NSWindow"] }

@@ -9,9 +9,9 @@ pub use crate::platform::hotkeys::GlobalHotkeys;
 /// the combination as text.
 pub struct Binding {
     // Only desktops that keep the shortcuts themselves (the Linux portal) use these two.
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
     pub id: &'static str,
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
     pub description: String,
     pub text: String,
 }

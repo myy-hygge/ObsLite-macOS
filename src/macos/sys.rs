@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use objc2_app_kit::NSView;
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
 use objc2_foundation::NSLocale;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -21,8 +22,21 @@ pub fn window_handle(cc: &eframe::CreationContext<'_>) -> Option<isize> {
     Some(objc2::rc::Retained::as_ptr(&window) as isize)
 }
 
-/// Hiding/showing the Dock icon will be wired with tray integration in Phase 3.
-pub fn set_taskbar_button(_window: isize, _visible: bool) {}
+/// Shows or hides the Dock icon (used when minimizing to the menu bar tray).
+pub fn set_taskbar_button(_window: isize, visible: bool) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    let policy = if visible {
+        NSApplicationActivationPolicy::Regular
+    } else {
+        NSApplicationActivationPolicy::Accessory
+    };
+    app.setActivationPolicy(policy);
+    if visible {
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
+}
 
 /// Keeping the window out of screen capture will be wired in Phase 4 (`NSWindow.setSharingType`).
 pub fn exclude_from_capture(_window: isize, _exclude: bool) {}

@@ -73,7 +73,7 @@ impl Tray {
         let idle_icon = Icon::from_rgba(desaturate(rgba), size, size).map_err(|e| e.to_string())?;
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_menu_on_left_click(false)
+            .with_menu_on_left_click(cfg!(target_os = "macos"))
             .with_icon(idle_icon.clone())
             .build()
             .map_err(|e| e.to_string())?;
