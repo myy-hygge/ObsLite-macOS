@@ -30,8 +30,8 @@ use objc2_core_media::{
 };
 use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol, NSString};
 use objc2_screen_capture_kit::{
-    SCContentFilter, SCDisplay, SCStream, SCStreamConfiguration, SCStreamDelegate, SCStreamOutput,
-    SCStreamOutputType,
+    SCContentFilter, SCDisplay, SCRunningApplication, SCStream, SCStreamConfiguration, SCStreamDelegate,
+    SCStreamOutput, SCStreamOutputType,
 };
 
 use crate::audio::{CHANNELS, Device, InputKind, InputShared, SAMPLE_RATE};
@@ -64,11 +64,10 @@ pub fn list_devices(kind: InputKind) -> Vec<Device> {
 /// Captures 48 kHz stereo `f32` PCM until `shared.stopped()` becomes true.
 pub fn capture(kind: InputKind, device_id: Option<&str>, shared: &InputShared) -> Result<(), Box<dyn Error>> {
     match kind {
-        InputKind::System => capture_system(shared),
+        InputKind::System => capture_sck_audio(None, false, shared),
+        InputKind::SystemExcept(pid) => capture_sck_audio(Some(pid), false, shared),
+        InputKind::Application(pid) => capture_sck_audio(Some(pid), true, shared),
         InputKind::Microphone => capture_mic(device_id, shared),
-        InputKind::Application(_) | InputKind::SystemExcept(_) => {
-            Err("per-application audio capture lands in Phase 4".into())
-        }
     }
 }
 
@@ -317,7 +316,7 @@ impl SckAudioHandler {
     }
 }
 
-fn capture_system(shared: &InputShared) -> Result<(), Box<dyn Error>> {
+fn capture_sck_audio(target_pid: Option<u32>, include_only: bool, shared: &InputShared) -> Result<(), Box<dyn Error>> {
     let content = super::capture::shareable_content()?;
     let displays = unsafe { content.displays() };
     let main_id = CGMainDisplayID();
@@ -328,8 +327,47 @@ fn capture_system(shared: &InputShared) -> Result<(), Box<dyn Error>> {
         .ok_or("no display available for system audio capture")?;
 
     let empty_windows = NSArray::new();
-    let filter = unsafe {
-        SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &empty_windows)
+    let filter = match target_pid {
+        None => unsafe {
+            SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &empty_windows)
+        },
+        Some(pid) => {
+            let apps = unsafe { content.applications() };
+            let target_app: Option<Retained<SCRunningApplication>> =
+                apps.iter().find(|a| unsafe { a.processID() } == pid as libc::pid_t);
+            match (target_app, include_only) {
+                (Some(app), true) => {
+                    let app_arr = NSArray::from_slice(&[&*app]);
+                    unsafe {
+                        SCContentFilter::initWithDisplay_includingApplications_exceptingWindows(
+                            SCContentFilter::alloc(),
+                            &display,
+                            &app_arr,
+                            &empty_windows,
+                        )
+                    }
+                }
+                (Some(app), false) => {
+                    let app_arr = NSArray::from_slice(&[&*app]);
+                    unsafe {
+                        SCContentFilter::initWithDisplay_excludingApplications_exceptingWindows(
+                            SCContentFilter::alloc(),
+                            &display,
+                            &app_arr,
+                            &empty_windows,
+                        )
+                    }
+                }
+                (None, true) => return Err(format!("application pid {pid} is no longer running").into()),
+                (None, false) => unsafe {
+                    SCContentFilter::initWithDisplay_excludingWindows(
+                        SCContentFilter::alloc(),
+                        &display,
+                        &empty_windows,
+                    )
+                },
+            }
+        }
     };
 
     let config = unsafe { SCStreamConfiguration::new() };

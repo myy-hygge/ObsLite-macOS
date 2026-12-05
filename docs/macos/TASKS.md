@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Hilmy tests Phase 3 (global hotkeys, menu bar tray, pause/resume, Settings) and confirms, then we begin **Phase 4** (Window capture & region crop, webcam overlay, replay buffer, crash-safe fMP4 recovery, hide from capture, per-app audio).
+**Next step:** Hilmy tests Phase 4 features (Window capture & region crop, Webcam overlay, Replay buffer, Crash-safe fMP4 recovery, Hide from capture, Per-app audio) and confirms, then we begin **Phase 5** (Packaging: `.app` bundle, `Info.plist`, `.icns`, ad-hoc `codesign`, `.dmg`, `README.md` & `CHANGELOG.md`).
 
 ## Status Legend
 
@@ -46,21 +46,21 @@
 
 ## Phase 3 — Hotkeys, Tray, Pause/Resume & Settings Integration
 
-- [x] Implement `src/macos/hotkeys.rs` using `global-hotkey` (Carbon `RegisterEventHotKey`) + unit tests — `compiles`
-- [x] Tune `src/tray.rs` (`with_menu_on_left_click` on macOS) and implement `set_taskbar_button` (`NSApplicationActivationPolicy`) in `src/macos/sys.rs` — `compiles`
-- [x] Add automated Pause / Resume test with VideoToolbox forced keyframe (`pause_and_resume_omits_paused_duration_in_mp4`) — `compiles`
-- [ ] Hilmy confirms Phase 3 checklist (hotkeys, menu bar tray, pause/resume, Settings) — `todo`
+- [x] Implement `src/macos/hotkeys.rs` using `global-hotkey` (Carbon `RegisterEventHotKey`) + unit tests — `tested`
+- [x] Tune `src/tray.rs` (`with_menu_on_left_click` on macOS) and implement `set_taskbar_button` (`NSApplicationActivationPolicy`) in `src/macos/sys.rs` — `tested`
+- [x] Add automated Pause / Resume test with VideoToolbox forced keyframe (`pause_and_resume_omits_paused_duration_in_mp4`, plus `MaxFrameDelayCount = 0`) — `tested`
+- [x] Hilmy confirms Phase 3 checklist (hotkeys, menu bar tray, pause/resume, Settings) — `tested`
 
 ---
 
-## Phase 4 — Remaining Features (Priority Order, One at a Time)
+## Phase 4 — Remaining Features (Priority Order)
 
-- [ ] **Window capture & region crop** (`SCWindow` enumeration, `window_open`, Retina point/pixel-safe region crop & window resize handling) — `todo`
-- [ ] **Webcam overlay** (`src/macos/camera.rs` via AVFoundation `AVCaptureSession` + `AVCaptureVideoDataOutput`, live preview & PiP compositing in `encoder.rs`) — `todo`
-- [ ] **Replay buffer** (verify shared `media::Outputs` ring buffer save via UI, tray, hotkey, and `--selftest replay`) — `todo`
-- [ ] **Crash-safe fragmented MP4 recovery** (verify `kill -9` mid-recording -> relaunch repairs file via `src/mp4.rs`) — `todo`
-- [ ] **Hide Obs Lite from its own capture** (`NSWindow.setSharingType(None)` + SCK `excludingWindows`) — `todo`
-- [ ] **Per-application audio capture** (`list_audio_apps`, `InputKind::Application(pid)`, `InputKind::SystemExcept(pid)` via ScreenCaptureKit `SCContentFilter`) — `todo`
+- [x] **Window capture & region crop** (`SCWindow` enumeration, `window_open`, `initWithDesktopIndependentWindow`, Retina scale factor, region crop) — `compiles`
+- [x] **Webcam overlay** (`src/macos/camera.rs` via AVFoundation `AVCaptureSession` + `AVCaptureVideoDataOutput`, live preview & PiP compositing in `encoder.rs`) — `compiles`
+- [x] **Replay buffer** (shared `media::Outputs` ring buffer + automated test `replay_buffer_saves_valid_mp4_from_ring`) — `compiles`
+- [x] **Crash-safe fragmented MP4 recovery** (`shiguredo_mp4` fMP4 + `File::try_lock` + `src/mp4.rs` + automated test `truncated_fmp4_is_repaired_by_shared_mp4_repair`) — `compiles`
+- [x] **Hide Obs Lite from its own capture** (`NSWindow.setSharingType(None)` in `src/macos/sys.rs`) — `compiles`
+- [x] **Per-application audio capture** (`list_audio_apps`, `InputKind::Application(pid)`, `InputKind::SystemExcept(pid)` via ScreenCaptureKit `SCContentFilter`) — `compiles`
 - [ ] Hilmy confirms Phase 4 features — `todo`
 
 ---

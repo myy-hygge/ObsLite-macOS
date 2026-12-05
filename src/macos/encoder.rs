@@ -1221,4 +1221,65 @@ mod tests {
         let _ = std::fs::remove_file(&saved);
         assert!(meta.len() > 512);
     }
+
+    #[test]
+    fn replay_buffer_saves_valid_mp4_from_ring() {
+        let clock = Arc::new(Clock::new());
+        let started = Arc::new(AtomicBool::new(false));
+        let outputs: Arc<Mutex<Outputs>> = Arc::default();
+        outputs.lock().unwrap().set_replay(Some(3));
+        let settings = EncoderSettings {
+            origin: (0, 0),
+            input: (320, 240),
+            output: (320, 240),
+            fps: 30,
+            bitrate: 1_500_000,
+            audio: false,
+            overlay: None,
+        };
+        let encoder = Encoder::new(settings, clock, started, outputs.clone()).unwrap();
+        let bgra = [30u8, 200, 90, 255].repeat(320 * 240);
+        encoder.push_frame(&FrameRef { data: &bgra, size: (320, 240), stride: 320 * 4 });
+        thread::sleep(Duration::from_millis(650));
+        let replay = outputs.lock().unwrap().replay().expect("replay buffer populated");
+        let path = std::env::temp_dir().join(format!("obs-lite-mac-replay-{}.mp4", std::process::id()));
+        let saved = replay.save(path).unwrap();
+        drop(encoder);
+        let bytes = std::fs::read(&saved).unwrap();
+        let _ = std::fs::remove_file(&saved);
+        assert!(bytes.windows(4).any(|w| w == b"avc1"));
+        assert!(!bytes.windows(4).any(|w| w == b"moof"));
+    }
+
+    #[test]
+    fn truncated_fmp4_is_repaired_by_shared_mp4_repair() {
+        let path = std::env::temp_dir().join(format!("obs-lite-mac-crash-{}.mp4", std::process::id()));
+        let video_fmt = StreamFormat::Video {
+            width: 320,
+            height: 240,
+            sps: vec![0x67, 0x64, 0x00, 0x1e],
+            pps: vec![0x68, 0xee, 0x3c, 0x80],
+        };
+        let muxer = Mp4::create(&path, &video_fmt, None, 0).unwrap();
+        let step = TICKS_PER_SECOND / 30;
+        // Write >1 s so at least two 500 ms fragments flush to disk, then drop WITHOUT calling finish()
+        // (simulating a sudden crash / kill -9).
+        for i in 0..40i64 {
+            let mut v = vec![0u8; 48];
+            let nal_len = (v.len() - 4) as u32;
+            v[..4].copy_from_slice(&nal_len.to_be_bytes());
+            v[4] = if i % 30 == 0 { 0x65 } else { 0x41 };
+            muxer
+                .write(true, &Packet { data: v.into(), time: i * step, duration: step, key: i % 30 == 0 })
+                .unwrap();
+        }
+        drop(muxer);
+        // File on disk is still fragmented; `crate::mp4::repair` must recover it cleanly!
+        let repaired = crate::mp4::repair(&path).unwrap();
+        assert!(repaired, "crashed fMP4 must be detected and repaired");
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(bytes.windows(4).any(|w| w == b"moov"));
+        assert!(!bytes.windows(4).any(|w| w == b"moof"));
+    }
 }
