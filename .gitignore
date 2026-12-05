@@ -1,0 +1,8 @@
+/target
+/dist
+/THIRD-PARTY-LICENSES.html
+/vendor
+/.flatpak-builder
+/build-flatpak
+/flatpak-repo
+*.flatpak

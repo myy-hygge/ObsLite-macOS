@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github._25Dark25.ObsLite</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Obs Lite</name>
+  <summary>Record the screen using few resources</summary>
+  <description>
+    <p>
+      A lightweight screen recorder whose interface follows OBS Studio, so OBS users find
+      everything where they expect it. It is not affiliated with the OBS Project.
+    </p>
+    <ul>
+      <li>Records the screen or a window, chosen in the desktop's sharing dialog</li>
+      <li>Desktop audio and microphone, each with a meter, volume and mute</li>
+      <li>Pause, a region of the screen, screenshots and a webcam overlay</li>
+      <li>Replay buffer: keeps the last seconds in memory and saves them on demand</li>
+      <li>Global hotkeys, kept by the desktop</li>
+      <li>H.264 and AAC in MP4, on the GPU when it has an encoder</li>
+    </ul>
+    <p>
+      The interface follows the system language: English, Spanish, German, French, Italian,
+      Polish, Brazilian Portuguese, Russian, Japanese or Chinese.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github._25Dark25.ObsLite.desktop</launchable>
+  <developer id="io.github._25dark25">
+    <name>25Dark25</name>
+  </developer>
+  <url type="homepage">https://github.com/25Dark25/ObsLite</url>
+  <url type="bugtracker">https://github.com/25Dark25/ObsLite/issues</url>
+  <url type="vcs-browser">https://github.com/25Dark25/ObsLite</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/25Dark25/ObsLite/160a9fcd091c85ac79fb9c199e1a44608c872a18/docs/images/main-window.png</image>
+      <caption>Recording, with the preview, the sources, the audio mixer and the controls</caption>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#f9dcdd</color>
+    <color type="primary" scheme_preference="dark">#5c1a1d</color>
+  </branding>
+  <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">900</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <releases>
+    <release version="0.9.6" date="2026-12-05">
+      <description>
+        <p>On Windows, Window Capture records games in exclusive full screen, such as Minecraft Java, which it showed as one frozen picture. Linux is unchanged.</p>
+      </description>
+    </release>
+    <release version="0.9.5" date="2026-12-04">
+      <description>
+        <p>The preview can be turned off from its right-click menu, to use less CPU with the window open. The Audio Mixer has stereo meters that hold their peaks, and its volume goes up to +12 dB, with 100 % in the middle of the slider. The webcam can be moved and resized while recording. On Windows, Display Capture also records games in exclusive full screen, and long window names are shortened.</p>
+      </description>
+    </release>
+    <release version="0.9.4" date="2026-12-04">
+      <description>
+        <p>Optional notifications, off by default: with Settings › General › Show notifications on, a desktop notification says when a recording, a replay or a screenshot has been saved. The tray icon is half transparent while only the replay buffer runs.</p>
+      </description>
+    </release>
+    <release version="0.9.3" date="2026-11-28">
+      <description>
+        <p>On Windows, the new-version notice opens the website again instead of the Documents folder. Nothing changes on Linux.</p>
+      </description>
+    </release>
+    <release version="0.9.2" date="2026-11-28">
+      <description>
+        <p>The interface is also in Brazilian Portuguese. File › Export Settings saves a copy of the settings wherever you choose, and on Windows a settings.json next to obs-lite.exe keeps the portable version's settings in its own folder.</p>
+      </description>
+    </release>
+    <release version="0.9.1" date="2026-11-23">
+      <description>
+        <p>On Windows, the new-version notice links to the website, which offers the same kind of file as the installed or portable copy, and a copy installed with the installer can update itself with Update now: the new installer is downloaded, checked against its SHA-256 and installed, and Obs Lite opens again. Nothing changes on Linux.</p>
+      </description>
+    </release>
+    <release version="0.9.0" date="2026-11-23">
+      <description>
+        <p>The webcam can be placed anywhere on the recording and at any size, by dragging it on the preview, and each source's options are on a right click. Repairing a recording after a crash is safer, a region that no longer fits is refused instead of recording the whole source, the window no longer freezes while the screen-sharing dialog is open, and hotkeys keep working with Settings open during a recording.</p>
+      </description>
+    </release>
+    <release version="0.8.0" date="2026-11-22">
+      <description>
+        <p>Starting a recording no longer freezes the window, and the webcam works with older PipeWire. A recording whose finishing was cut short is repaired at the next start, an unreadable setting no longer resets the others, and the app is called Obs Lite everywhere.</p>
+      </description>
+    </release>
+    <release version="0.7.0" date="2026-11-08">
+      <description>
+        <p>The interface is also in German, French, Italian, Polish, Russian, Japanese and Chinese (Simplified and Traditional).</p>
+      </description>
+    </release>
+    <release version="0.6.0" date="2026-11-07">
+      <description>
+        <p>Recording with VA-API (Intel, AMD) keeps the frames on the GPU: about a quarter of the CPU it took, and half with a region and the webcam. Pausing no longer pauses the replay buffer, and many fixes: recordings that cannot be written, a computer that sleeps while recording, the video drifting from the audio when frames are skipped, a webcam unplugged while recording.</p>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-10-25">
+      <description>
+        <p>Recordings survive a crash or a power cut, and are repaired at the next start.</p>
+      </description>
+    </release>
+    <release version="0.4.1" date="2026-10-24"/>
+    <release version="0.4.0" date="2026-10-23"/>
+    <release version="0.3.0" date="2026-10-18"/>
+  </releases>
+</component>
