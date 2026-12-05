@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 use block2::RcBlock;
 use dispatch2::{DispatchQueue, DispatchQueueAttr};
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, Bool, ProtocolObject};
+use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
 use objc2_av_foundation::{
     AVAuthorizationStatus, AVCaptureAudioDataOutput, AVCaptureAudioDataOutputSampleBufferDelegate,
     AVCaptureConnection, AVCaptureDevice, AVCaptureDeviceInput, AVCaptureOutput, AVCaptureSession, AVMediaTypeAudio,
 };
 use objc2_core_audio_types::{
-    AudioBuffer, AudioBufferList, kAudioFormatFlagIsFloat, kAudioFormatFlagIsSignedInteger, kAudioFormatLinearPCM,
+    AudioBuffer, AudioBufferList, kAudioFormatFlagIsFloat, kAudioFormatFlagIsSignedInteger,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::CGMainDisplayID;
@@ -28,7 +28,7 @@ use objc2_core_media::{
     CMAudioFormatDescriptionGetStreamBasicDescription, CMBlockBuffer, CMSampleBuffer, CMTime,
     kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment,
 };
-use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSObject, NSObjectProtocol, NSString};
+use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol, NSString};
 use objc2_screen_capture_kit::{
     SCContentFilter, SCDisplay, SCStream, SCStreamConfiguration, SCStreamDelegate, SCStreamOutput,
     SCStreamOutputType,
@@ -129,7 +129,7 @@ fn extract_pcm_f32_stereo(sample: &CMSampleBuffer) -> Option<Vec<f32>> {
     let is_signed_int = (asbd.mFormatFlags & kAudioFormatFlagIsSignedInteger) != 0;
     let channels = asbd.mChannelsPerFrame.max(1) as usize;
 
-    if is_float && asbd.mBitsPerChannel == 32 {
+    let stereo = if is_float && asbd.mBitsPerChannel == 32 {
         if num_buffers >= 2 {
             // Non-interleaved (planar) stereo/multi-channel f32 (ScreenCaptureKit default).
             let b0 = &buffers[0];
@@ -147,33 +147,33 @@ fn extract_pcm_f32_stereo(sample: &CMSampleBuffer) -> Option<Vec<f32>> {
                 out.push(left[i]);
                 out.push(right[i]);
             }
-            return Some(out);
-        }
-        // Single buffer: interleaved (or mono).
-        let b0 = &buffers[0];
-        if b0.mData.is_null() {
-            return None;
-        }
-        let total = b0.mDataByteSize as usize / 4;
-        let data = unsafe { std::slice::from_raw_parts(b0.mData.cast::<f32>(), total) };
-        if channels == 1 {
-            let mut out = Vec::with_capacity(total * 2);
-            for &s in data {
-                out.push(s);
-                out.push(s);
+            out
+        } else {
+            // Single buffer: interleaved (or mono).
+            let b0 = &buffers[0];
+            if b0.mData.is_null() {
+                return None;
             }
-            return Some(out);
+            let total = b0.mDataByteSize as usize / 4;
+            let data = unsafe { std::slice::from_raw_parts(b0.mData.cast::<f32>(), total) };
+            if channels == 1 {
+                let mut out = Vec::with_capacity(total * 2);
+                for &s in data {
+                    out.push(s);
+                    out.push(s);
+                }
+                out
+            } else {
+                let frames = total / channels;
+                let mut out = Vec::with_capacity(frames * 2);
+                for f in 0..frames {
+                    out.push(data[f * channels]);
+                    out.push(data[f * channels + 1]);
+                }
+                out
+            }
         }
-        let frames = total / channels;
-        let mut out = Vec::with_capacity(frames * 2);
-        for f in 0..frames {
-            out.push(data[f * channels]);
-            out.push(data[f * channels + 1]);
-        }
-        return Some(out);
-    }
-
-    if is_signed_int && asbd.mBitsPerChannel == 16 {
+    } else if is_signed_int && asbd.mBitsPerChannel == 16 {
         let b0 = &buffers[0];
         if b0.mData.is_null() {
             return None;
@@ -188,18 +188,73 @@ fn extract_pcm_f32_stereo(sample: &CMSampleBuffer) -> Option<Vec<f32>> {
                 out.push(v);
                 out.push(v);
             }
-            return Some(out);
+            out
+        } else {
+            let frames = total / channels;
+            let mut out = Vec::with_capacity(frames * 2);
+            for f in 0..frames {
+                out.push(data[f * channels] as f32 * scale);
+                out.push(data[f * channels + 1] as f32 * scale);
+            }
+            out
         }
-        let frames = total / channels;
-        let mut out = Vec::with_capacity(frames * 2);
-        for f in 0..frames {
-            out.push(data[f * channels] as f32 * scale);
-            out.push(data[f * channels + 1] as f32 * scale);
+    } else if is_signed_int && asbd.mBitsPerChannel == 32 {
+        let b0 = &buffers[0];
+        if b0.mData.is_null() {
+            return None;
         }
-        return Some(out);
-    }
+        let total = b0.mDataByteSize as usize / 4;
+        let data = unsafe { std::slice::from_raw_parts(b0.mData.cast::<i32>(), total) };
+        let scale = 1.0 / 2_147_483_648.0;
+        if channels == 1 {
+            let mut out = Vec::with_capacity(total * 2);
+            for &s in data {
+                let v = s as f32 * scale;
+                out.push(v);
+                out.push(v);
+            }
+            out
+        } else {
+            let frames = total / channels;
+            let mut out = Vec::with_capacity(frames * 2);
+            for f in 0..frames {
+                out.push(data[f * channels] as f32 * scale);
+                out.push(data[f * channels + 1] as f32 * scale);
+            }
+            out
+        }
+    } else {
+        return None;
+    };
 
-    None
+    let src_rate = asbd.mSampleRate;
+    if src_rate > 0.0 && (src_rate - SAMPLE_RATE as f64).abs() > 1.0 {
+        Some(resample_stereo(&stereo, src_rate, SAMPLE_RATE as f64))
+    } else {
+        Some(stereo)
+    }
+}
+
+/// Linear resampling of interleaved stereo `f32` from `src_rate` to `dst_rate`.
+fn resample_stereo(input: &[f32], src_rate: f64, dst_rate: f64) -> Vec<f32> {
+    let in_frames = input.len() / 2;
+    if in_frames < 2 {
+        return input.to_vec();
+    }
+    let out_frames = ((in_frames as f64 * dst_rate / src_rate).round() as usize).max(1);
+    let step = src_rate / dst_rate;
+    let mut out = Vec::with_capacity(out_frames * 2);
+    for i in 0..out_frames {
+        let pos = i as f64 * step;
+        let idx = (pos as usize).min(in_frames - 1);
+        let next = (idx + 1).min(in_frames - 1);
+        let frac = (pos - idx as f64) as f32;
+        let l = input[idx * 2] + (input[next * 2] - input[idx * 2]) * frac;
+        let r = input[idx * 2 + 1] + (input[next * 2 + 1] - input[idx * 2 + 1]) * frac;
+        out.push(l);
+        out.push(r);
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -451,32 +506,10 @@ fn capture_mic(device_id: Option<&str>, shared: &InputShared) -> Result<(), Box<
     }
 
     let output = unsafe { AVCaptureAudioDataOutput::new() };
-    // Request 48 kHz interleaved stereo 32-bit float PCM directly from AVFoundation.
-    let k_format = NSString::from_str("AVFormatIDKey");
-    let k_rate = NSString::from_str("AVSampleRateKey");
-    let k_channels = NSString::from_str("AVNumberOfChannelsKey");
-    let k_depth = NSString::from_str("AVLinearPCMBitDepthKey");
-    let k_float = NSString::from_str("AVLinearPCMIsFloatKey");
-    let k_non_interleaved = NSString::from_str("AVLinearPCMIsNonInterleaved");
-    let v_format = NSNumber::new_u32(kAudioFormatLinearPCM);
-    let v_rate = NSNumber::new_f64(SAMPLE_RATE as f64);
-    let v_channels = NSNumber::new_u32(CHANNELS as u32);
-    let v_depth = NSNumber::new_u32(32);
-    let v_true = NSNumber::new_bool(true);
-    let v_false = NSNumber::new_bool(false);
-
-    let keys: [&NSString; 6] = [&k_format, &k_rate, &k_channels, &k_depth, &k_float, &k_non_interleaved];
-    let vals: [&AnyObject; 6] = [
-        &v_format,
-        &v_rate,
-        &v_channels,
-        &v_depth,
-        &v_true,
-        &v_false,
-    ];
-    let settings = NSDictionary::from_slices(&keys, &vals);
+    // Leave `audioSettings` as `None` so AVFoundation delivers the mic's native PCM format
+    // (e.g. 1-channel mono on MacBook Pro Microphone) without rejecting channel count changes;
+    // `extract_pcm_f32_stereo` upmixes mono->stereo and resamples to 48 kHz cleanly.
     unsafe {
-        output.setAudioSettings(Some(&settings));
         if !session.canAddOutput(&output) {
             return Err("cannot add audio output to AVCaptureSession".into());
         }
@@ -512,4 +545,23 @@ fn capture_mic(device_id: Option<&str>, shared: &InputShared) -> Result<(), Box<
     drop(delegate);
     drop(queue);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_microphones_works() {
+        let mics = list_devices(InputKind::Microphone);
+        eprintln!("Detected macOS microphones: {mics:?}");
+    }
+
+    #[test]
+    fn resample_stereo_preserves_length_ratio() {
+        // 441 frames at 44.1 kHz (10 ms) -> ~480 frames at 48 kHz.
+        let input = vec![0.5f32; 441 * 2];
+        let out = resample_stereo(&input, 44_100.0, 48_000.0);
+        assert_eq!(out.len(), 480 * 2);
+    }
 }
