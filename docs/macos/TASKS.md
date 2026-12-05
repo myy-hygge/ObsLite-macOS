@@ -1,6 +1,6 @@
 # ObsLite macOS Port — Tasks & Progress
 
-**Next step:** Wait for Hilmy's approval of Phase 0 docs (and confirmation of any open questions), then begin **Phase 1** (macOS module skeleton + ScreenCaptureKit display capture + VideoToolbox H.264 + `shiguredo_mp4` fMP4 muxer).
+**Next step:** Hilmy tests Phase 1 (`--selftest` and GUI display recording) and confirms a valid, playable video-only MP4, then we begin **Phase 2** (Desktop Audio + Microphone + AudioToolbox AAC-LC + A/V sync).
 
 ## Status Legend
 
@@ -17,20 +17,20 @@
 - [x] Clone upstream `25Dark25/ObsLite` (`v0.9.6`, `38a8c7c`) and create `macos-port` branch — `tested`
 - [x] Audit `Cargo.toml`, `build.rs`, `README.md`, `docs/TESTING.md`, `deny.toml`, `about.toml`, and all shared `src/*.rs` files — `tested`
 - [x] Evaluate macOS crates (`objc2-*`, `screencapturekit`, `cidre`, `shiguredo_mp4`, `muxide`, `tray-icon`, `global-hotkey`) — `tested`
-- [x] Write `docs/macos/PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `PACKAGING.md`, `KNOWN_LIMITATIONS.md` — `written`
-- [ ] Hilmy reviews and approves Phase 0 plan — `todo`
+- [x] Write `docs/macos/PRD.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `TASKS.md`, `TESTING.md`, `PACKAGING.md`, `KNOWN_LIMITATIONS.md` — `tested`
+- [x] Hilmy reviews and approves Phase 0 plan — `tested`
 
 ---
 
 ## Phase 1 — Display Capture to MP4 (Video Only)
 
-- [ ] Add `[target.'cfg(target_os = "macos")'.dependencies]` in `Cargo.toml` (`objc2`, `objc2-screen-capture-kit`, `objc2-video-toolbox`, `objc2-core-media`, `objc2-core-video`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-app-kit`, `objc2-foundation`, `block2`, `dispatch2`, `shiguredo_mp4`, `libc`, `raw-window-handle`, `tray-icon`, `global-hotkey`) — `todo`
-- [ ] Wire `#[cfg(target_os = "macos")] mod macos; use macos as platform;` in `src/main.rs` and minimal `#[cfg]` gates in `src/app.rs` / `src/capture.rs` for display listing — `todo`
-- [ ] Implement `src/macos/sys.rs` (CPU time, local time, locale, CJK font lookup, Finder open/reveal, notifications, stub window helpers) — `todo`
-- [ ] Implement stub `src/macos/audio.rs`, `src/macos/camera.rs`, `src/macos/hotkeys.rs` so the app compiles and runs end-to-end — `todo`
-- [ ] Implement `src/macos/capture.rs` display enumeration (Retina pixel-aware) and ScreenCaptureKit `SCStream` display capture + preview + PNG snapshot — `todo`
-- [ ] Implement `src/macos/encoder.rs` VideoToolbox H.264 encoder + `video-frames` CFR producer + `shiguredo_mp4` fMP4 `Muxer` + `mp4::defragment` — `todo`
-- [ ] Add automated unit tests (fMP4 mux -> `mp4::defragment` + `mp4::repair`, `sys::local_time`, VideoToolbox single-frame encode) and pass `cargo test` + `cargo clippy` — `todo`
+- [x] Add `[target.'cfg(target_os = "macos")'.dependencies]` in `Cargo.toml` (`objc2`, `objc2-screen-capture-kit`, `objc2-video-toolbox`, `objc2-core-media`, `objc2-core-video`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-app-kit`, `objc2-foundation`, `block2`, `dispatch2`, `shiguredo_mp4`, `libc`, `raw-window-handle`, `tray-icon`) — `compiles`
+- [x] Wire `#[cfg(target_os = "macos")] mod macos; use macos as platform;` in `src/main.rs` and minimal `#[cfg]` gate in `src/app.rs` for display listing — `compiles`
+- [x] Implement `src/macos/sys.rs` (CPU time, local time, locale, CJK font lookup, Finder open/reveal, notifications, `NSWindow` handle) — `compiles`
+- [x] Implement stub `src/macos/audio.rs`, `src/macos/camera.rs`, `src/macos/hotkeys.rs` so the app compiles and runs end-to-end — `compiles`
+- [x] Implement `src/macos/capture.rs` display enumeration (main display first, Retina pixel-aware) and ScreenCaptureKit `SCStream` display capture + preview + PNG snapshot — `compiles`
+- [x] Implement `src/macos/encoder.rs` VideoToolbox H.264 encoder + `video-frames` CFR producer + `shiguredo_mp4` fMP4 `Muxer` + `mp4::defragment` — `compiles`
+- [x] Add automated unit tests (fMP4 mux -> `mp4::defragment`, `sys::local_time`, VideoToolbox synthetic frame encode) and pass `cargo test` (129 passed) + `cargo clippy` — `compiles`
 - [ ] Verify `--selftest` and UI recording produce a valid, playable video-only MP4 (confirmed by Hilmy) — `todo`
 
 ---

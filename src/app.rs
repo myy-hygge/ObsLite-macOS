@@ -1396,7 +1396,7 @@ impl App {
                             capture::forget_choice();
                             chosen = Some(SourceId::Portal);
                         }
-                        #[cfg(windows)]
+                        #[cfg(any(windows, target_os = "macos"))]
                         ui.menu_button(tr!("Captura de pantalla", "Display Capture"), |ui| {
                             for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Monitor(_))) {
                                 if ui.button(&s.label).clicked() {
