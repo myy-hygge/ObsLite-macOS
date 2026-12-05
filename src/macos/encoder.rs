@@ -919,6 +919,11 @@ fn flush_fragment(st: &mut Mp4State) -> Result<(), String> {
     if st.pending.is_empty() {
         return Ok(());
     }
+    // `Fmp4SegmentMuxer` requires each track's samples to be contiguous in the segment payload
+    // (one `traf`/`trun` run per track), so group video samples first and audio samples second
+    // while preserving per-track order.
+    st.pending.sort_by_key(|p| !p.video);
+
     let video_ts = NonZeroU32::new(VIDEO_TIMESCALE).unwrap();
     let audio_ts = NonZeroU32::new(SAMPLE_RATE).unwrap();
 
@@ -1071,6 +1076,39 @@ mod tests {
         assert!(bytes.len() > 256);
         assert!(bytes.windows(4).any(|w| w == b"moov"), "defragmented MP4 must have a moov box");
         assert!(!bytes.windows(4).any(|w| w == b"moof"), "defragmented MP4 should have no moof boxes left");
+    }
+
+    #[test]
+    fn fmp4_muxer_handles_interleaved_video_and_audio_packets() {
+        let path = std::env::temp_dir().join(format!("obs-lite-mac-interleaved-{}.mp4", std::process::id()));
+        let video_fmt = StreamFormat::Video {
+            width: 320,
+            height: 240,
+            sps: vec![0x67, 0x64, 0x00, 0x1e],
+            pps: vec![0x68, 0xee, 0x3c, 0x80],
+        };
+        let audio_fmt = StreamFormat::Audio { sample_rate: SAMPLE_RATE, channels: CHANNELS as u16 };
+        let muxer = Mp4::create(&path, &video_fmt, Some(&audio_fmt), 0).unwrap();
+        let v_step = TICKS_PER_SECOND / 30;
+        let a_step = (AAC_SAMPLES_PER_FRAME as i64 * TICKS_PER_SECOND) / SAMPLE_RATE as i64;
+        for i in 0..45i64 {
+            let mut v = vec![0u8; 48];
+            let nal_len = (v.len() - 4) as u32;
+            v[..4].copy_from_slice(&nal_len.to_be_bytes());
+            v[4] = if i % 30 == 0 { 0x65 } else { 0x41 };
+            muxer
+                .write(true, &Packet { data: v.into(), time: i * v_step, duration: v_step, key: i % 30 == 0 })
+                .unwrap();
+            muxer
+                .write(false, &Packet { data: vec![0x21; 32].into(), time: i * a_step, duration: a_step, key: true })
+                .unwrap();
+        }
+        muxer.finish().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(bytes.windows(4).any(|w| w == b"avc1"));
+        assert!(bytes.windows(4).any(|w| w == b"mp4a"));
+        assert!(!bytes.windows(4).any(|w| w == b"moof"));
     }
 
     #[test]
