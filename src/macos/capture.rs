@@ -19,7 +19,7 @@ use objc2_core_video::{
 use objc2_foundation::{NSArray, NSError, NSObject, NSObjectProtocol};
 use objc2_screen_capture_kit::{
     SCContentFilter, SCDisplay, SCShareableContent, SCStream, SCStreamConfiguration, SCStreamDelegate,
-    SCStreamOutput, SCStreamOutputType,
+    SCStreamOutput, SCStreamOutputType, SCWindow,
 };
 
 use super::encoder::{Encoder, EncoderSettings, FrameRef, Outputs};
@@ -80,7 +80,33 @@ fn display_pixel_size(display_id: u32, fallback_w: isize, fallback_h: isize) -> 
     (fallback_w.max(2) as u32, fallback_h.max(2) as u32)
 }
 
-/// Lists capturable displays, with the main display first.
+/// Scale factor (physical pixels per point) for the display containing `rect`, defaulting to the main display.
+fn backing_scale_for_displays(displays: &objc2_foundation::NSArray<SCDisplay>, rect: objc2_core_foundation::CGRect) -> f64 {
+    let cx = rect.origin.x + rect.size.width * 0.5;
+    let cy = rect.origin.y + rect.size.height * 0.5;
+    for d in displays.iter() {
+        let df = unsafe { d.frame() };
+        if cx >= df.origin.x
+            && cx <= df.origin.x + df.size.width
+            && cy >= df.origin.y
+            && cy <= df.origin.y + df.size.height
+        {
+            let id = unsafe { d.displayID() };
+            let (pw, _) = display_pixel_size(id, unsafe { d.width() }, unsafe { d.height() });
+            let pts = unsafe { d.width() }.max(1) as f64;
+            return (pw as f64 / pts).clamp(1.0, 3.0);
+        }
+    }
+    let main_id = CGMainDisplayID();
+    if let Some(d) = displays.iter().find(|d| unsafe { d.displayID() } == main_id) {
+        let (pw, _) = display_pixel_size(main_id, unsafe { d.width() }, unsafe { d.height() });
+        let pts = unsafe { d.width() }.max(1) as f64;
+        return (pw as f64 / pts).clamp(1.0, 3.0);
+    }
+    1.0
+}
+
+/// Lists capturable displays (main display first) and on-screen application windows (excluding our own).
 pub fn list_sources() -> Vec<Source> {
     let Ok(content) = shareable_content() else {
         return Vec::new();
@@ -95,21 +121,85 @@ pub fn list_sources() -> Vec<Source> {
             (id == main_id, id, size)
         })
         .collect();
-    // Main display first, preserving numbering of others.
     entries.sort_by_key(|&(is_main, _, _)| !is_main);
-    entries
+    let mut out: Vec<Source> = entries
         .into_iter()
         .enumerate()
         .map(|(i, (_, id, (w, h)))| Source {
             id: SourceId::Monitor(id as isize),
             label: tr!("Pantalla {} ({}×{}) {}", "Display {} ({}×{}) {}", i + 1, w, h, "").trim_end().to_owned(),
         })
-        .collect()
+        .collect();
+
+    let self_pid = std::process::id() as libc::pid_t;
+    let windows = unsafe { content.windows() };
+    for w in windows.iter() {
+        let on_screen = unsafe { w.isOnScreen() };
+        if !on_screen {
+            continue;
+        }
+        let frame = unsafe { w.frame() };
+        if frame.size.width < 64.0 || frame.size.height < 64.0 {
+            continue;
+        }
+        let Some(app) = (unsafe { w.owningApplication() }) else { continue };
+        let pid = unsafe { app.processID() };
+        if pid == self_pid {
+            continue;
+        }
+        let app_name = unsafe { app.applicationName() }.to_string();
+        if app_name.is_empty() || matches!(app_name.as_str(), "Window Server" | "Dock" | "Control Center" | "Notification Center" | "SystemUIServer") {
+            continue;
+        }
+        let title = unsafe { w.title() }.map(|t| t.to_string()).unwrap_or_default();
+        let label = if title.is_empty() || title == app_name {
+            app_name
+        } else {
+            format!("{app_name} — {title}")
+        };
+        let wid = unsafe { w.windowID() };
+        out.push(Source { id: SourceId::Window(wid as isize), label });
+    }
+    out
 }
 
-/// Per-application audio listing lands in Phase 4.
+/// Whether the given `CGWindowID` is still open and capturable.
+pub fn window_open(window_id: isize) -> bool {
+    let Ok(content) = shareable_content() else {
+        return false;
+    };
+    let wid = window_id as u32;
+    let windows = unsafe { content.windows() };
+    windows.iter().any(|w| unsafe { w.windowID() } == wid)
+}
+
+/// Running applications with visible windows whose audio can be captured individually via ScreenCaptureKit.
 pub fn list_audio_apps() -> Vec<AudioApp> {
-    Vec::new()
+    let Ok(content) = shareable_content() else {
+        return Vec::new();
+    };
+    let self_pid = std::process::id() as libc::pid_t;
+    let windows = unsafe { content.windows() };
+    let mut apps: Vec<AudioApp> = Vec::new();
+    for w in windows.iter() {
+        let frame = unsafe { w.frame() };
+        if frame.size.width < 64.0 || frame.size.height < 64.0 {
+            continue;
+        }
+        let Some(app) = (unsafe { w.owningApplication() }) else { continue };
+        let pid = unsafe { app.processID() };
+        if pid <= 0 || pid == self_pid || apps.iter().any(|a| a.pid == pid as u32) {
+            continue;
+        }
+        let name = unsafe { app.applicationName() }.to_string();
+        if name.is_empty() || matches!(name.as_str(), "Window Server" | "Dock" | "Control Center" | "Notification Center" | "SystemUIServer") {
+            continue;
+        }
+        let title = unsafe { w.title() }.map(|t| t.to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| name.clone());
+        apps.push(AudioApp { pid: pid as u32, exe: name, title });
+    }
+    apps.sort_by_key(|a| a.exe.to_lowercase());
+    apps
 }
 
 /// Last captured frame in BGRA, kept for screenshots and `source_size()`.
@@ -340,25 +430,42 @@ pub struct Session {
 
 impl Session {
     pub fn start(opts: SessionOptions, repaint: Option<eframe::egui::Context>) -> Result<Self, String> {
-        let SourceId::Monitor(display_id) = opts.source else {
-            return Err("window capture is not implemented on macOS yet".to_owned());
-        };
-        let display_id = display_id as u32;
         let content = shareable_content()?;
         let displays = unsafe { content.displays() };
-        let display: Retained<SCDisplay> = displays
-            .iter()
-            .find(|d| unsafe { d.displayID() } == display_id)
-            .ok_or_else(|| "selected display is no longer available".to_owned())?;
-
-        let (pw, ph) = display_pixel_size(display_id, unsafe { display.width() }, unsafe { display.height() });
-        let empty_windows = NSArray::new();
-        let filter = unsafe {
-            SCContentFilter::initWithDisplay_excludingWindows(
-                SCContentFilter::alloc(),
-                &display,
-                &empty_windows,
-            )
+        let (filter, pw, ph) = match opts.source {
+            SourceId::Monitor(display_id) => {
+                let display_id = display_id as u32;
+                let display: Retained<SCDisplay> = displays
+                    .iter()
+                    .find(|d| unsafe { d.displayID() } == display_id)
+                    .ok_or_else(|| "selected display is no longer available".to_owned())?;
+                let (pw, ph) = display_pixel_size(display_id, unsafe { display.width() }, unsafe { display.height() });
+                let empty_windows = NSArray::new();
+                let filter = unsafe {
+                    SCContentFilter::initWithDisplay_excludingWindows(
+                        SCContentFilter::alloc(),
+                        &display,
+                        &empty_windows,
+                    )
+                };
+                (filter, pw, ph)
+            }
+            SourceId::Window(window_id) => {
+                let wid = window_id as u32;
+                let windows = unsafe { content.windows() };
+                let window: Retained<SCWindow> = windows
+                    .iter()
+                    .find(|w| unsafe { w.windowID() } == wid)
+                    .ok_or_else(|| "selected window is no longer available".to_owned())?;
+                let frame = unsafe { window.frame() };
+                let scale = backing_scale_for_displays(&displays, frame);
+                let pw = ((frame.size.width * scale).round() as u32).max(2) & !1;
+                let ph = ((frame.size.height * scale).round() as u32).max(2) & !1;
+                let filter = unsafe {
+                    SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
+                };
+                (filter, pw, ph)
+            }
         };
 
         let config = unsafe { SCStreamConfiguration::new() };

@@ -506,7 +506,7 @@ impl App {
         if self.active_session().is_some() {
             return;
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         if let Some(SourceId::Window(w)) = self.selected
             && !capture::window_open(w)
             && !self.follow_window(ctx)
@@ -531,7 +531,7 @@ impl App {
     /// The selected window was closed. A game switching between full screen and a window closes
     /// its window and opens a new one with the same name, maybe a moment later: that one is
     /// selected instead. It is looked for every 250 ms for 2 s; then the source is lost.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     fn follow_window(&mut self, ctx: &egui::Context) -> bool {
         // Only a window that was not there before: not another one already open with that name.
         let known: Vec<SourceId> = self.sources.iter().map(|s| s.id).collect();
@@ -1032,12 +1032,12 @@ impl App {
             let (_, error) = self.preview.take().expect("checked").stop();
             match error {
                 Some(e) => self.source_lost(tr!("No se pudo capturar la fuente: {}", "Could not capture the source: {}", e)),
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 None if matches!(self.selected, Some(SourceId::Window(w)) if capture::window_open(w)) => self.source_lost(
                     tr!("Windows dejó de capturar esta ventana. Usa Captura de pantalla.", "Windows stopped capturing this window. Use Display Capture instead.").into(),
                 ),
                 // Its window was closed: a new one of the same name is looked for.
-                #[cfg(windows)]
+                #[cfg(any(windows, target_os = "macos"))]
                 None if matches!(self.selected, Some(SourceId::Window(_))) => self.restart_preview(ctx),
                 None => self.source_lost(
                     tr!("La fuente ya no está disponible. Añade otra con el botón +.", "The source is no longer available. Add another one with the + button.").into(),
@@ -1386,7 +1386,7 @@ impl App {
             ui.add_enabled_ui(!recording, |ui| {
                 ui.horizontal(|ui| {
                     let mut camera_choice = None;
-                    #[cfg_attr(not(windows), allow(unused_mut))]
+                    #[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_mut))]
                     let mut app_choice: Option<String> = None;
                     let add = ui.menu_button(RichText::new(" + ").strong(), |ui| {
                         let mut chosen = None;
@@ -1404,7 +1404,7 @@ impl App {
                                 }
                             }
                         });
-                        #[cfg(windows)]
+                        #[cfg(any(windows, target_os = "macos"))]
                         ui.menu_button(tr!("Captura de ventana", "Window Capture"), |ui| {
                             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                                 for s in self.sources.iter().filter(|s| matches!(s.id, SourceId::Window(_))) {
@@ -1414,7 +1414,7 @@ impl App {
                                 }
                             });
                         });
-                        #[cfg(windows)]
+                        #[cfg(any(windows, target_os = "macos"))]
                         ui.menu_button(tr!("Captura de audio de aplicación", "Application Audio Capture"), |ui| {
                             egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
                                 for app in &self.audio_apps {
@@ -3050,7 +3050,7 @@ mod tests {
         assert_eq!(status.file.as_deref(), Some(std::path::Path::new("rec.mp4")));
         // A new window of the same name is looked for a moment (a game switching to full screen
         // opens one), then the closed window is no longer the source.
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         {
             assert!(app.window_gone.is_some(), "a new window is not looked for");
             let now = Instant::now();

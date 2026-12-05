@@ -6,7 +6,7 @@ use crate::config::{Quality, Region, Resolution};
 use crate::i18n::tr;
 
 pub use crate::platform::capture::{Session, list_audio_apps, list_sources};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub use crate::platform::capture::window_open;
 #[cfg(target_os = "linux")]
 pub use crate::platform::capture::forget_choice;

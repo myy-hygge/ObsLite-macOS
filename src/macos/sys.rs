@@ -5,7 +5,7 @@ use std::process::Command;
 use std::thread;
 
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView, NSWindow, NSWindowSharingType};
 use objc2_foundation::NSLocale;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -38,8 +38,19 @@ pub fn set_taskbar_button(_window: isize, visible: bool) {
     }
 }
 
-/// Keeping the window out of screen capture will be wired in Phase 4 (`NSWindow.setSharingType`).
-pub fn exclude_from_capture(_window: isize, _exclude: bool) {}
+/// Keeps the Obs Lite window out of screen captures (ours and other apps') via `NSWindow.sharingType`.
+pub fn exclude_from_capture(window: isize, exclude: bool) {
+    if window == 0 || MainThreadMarker::new().is_none() {
+        return;
+    }
+    let ns_window = unsafe { &*(window as *const NSWindow) };
+    let sharing = if exclude {
+        NSWindowSharingType::None
+    } else {
+        NSWindowSharingType::ReadOnly
+    };
+    ns_window.setSharingType(sharing);
+}
 
 /// CPU time used by this process so far, in 100 ns units.
 pub fn process_cpu_time() -> Option<u64> {
