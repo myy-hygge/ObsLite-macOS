@@ -9,7 +9,7 @@ repository = "https://github.com/25Dark25/ObsLite"
 
 [dependencies]
 dirs = "7.0.0"
-eframe = { version = "0.37.0", default-features = false, features = ["clipboard", "glow", "default_fonts"] }
+eframe = { version = "0.38.0", default-features = false, features = ["clipboard", "glow", "default_fonts"] }
 nnnoiseless = { version = "0.5.2", default-features = false }
 png = "0.18.1"
 rfd = "0.18.0"
